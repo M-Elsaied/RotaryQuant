@@ -195,6 +195,7 @@ def main():
         "first_window": args.first_window, "stride": args.stride, "fp": [], "nll": {},
         "configs": {rot.label(g): {**g, "bits_per_value": rot.rate(g, d)} for g in grid}, "rel_mse": {},
     }
+    Path(args.output_json).parent.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     step = args.context * args.stride
     last = min(args.first_window + args.windows, (len(ids) - args.context) // step + 1)

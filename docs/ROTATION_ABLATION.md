@@ -33,16 +33,17 @@ Setup, from the repository root on this branch:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e mlx-lm -e . huggingface_hub
+pip install -e mlx-lm -e . huggingface_hub pytest
 python scripts/get_wikitext.py wikitext103_test.txt
 python -m pytest mlx-lm/tests/test_rotation_ablation.py mlx-lm/tests/test_kv_scoring.py -q
 ```
 
-Timing check first. It scores one window and prints the elapsed seconds. Multiply by the number of windows to estimate a run:
+Timing check first. It scores two windows and prints the total elapsed seconds after each. The first includes the slower token-by-token check, so use the second minus the first as the time per window:
 
 ```bash
 python scripts/rotation_ablation.py --model mlx-community/Qwen3-30B-A3B-4bit \
-  --data wikitext103_test.txt --context 512 --windows 1 --output-json /tmp/check.json
+  --data wikitext103_test.txt --context 512 --stride 9 --windows 2 --fused-windows 1 \
+  --output-json /tmp/check.json
 ```
 
 The runs:

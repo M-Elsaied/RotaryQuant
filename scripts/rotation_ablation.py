@@ -139,6 +139,7 @@ def main():
         "fused_check": [],
     }
     attach_provenance(res, provenance)
+    Path(args.output_json).parent.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     for i, w in enumerate(range(args.first_window, args.first_window + args.windows)):
         start = w * args.stride * args.context
