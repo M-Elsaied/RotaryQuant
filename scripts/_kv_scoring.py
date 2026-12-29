@@ -17,6 +17,20 @@ Two scoring modes:
     those. After the prefix every backend quantizes each update before it is
     read, so the scored positions reflect the compressed cache. The report
     says which paths ran and whether the compressed cache was really read.
+
+``prefix_kv`` sets which KV the prefix positions attend to while the prefix is
+processed. It changes the keys and values that end up in the cache, so it has
+to be the same for backends that are compared:
+
+``fp16`` (default)
+    Every backend processes the prefix on unquantized KV and compresses it in
+    bulk afterwards.
+``quantized``
+    Every backend quantizes the prefix as it arrives, so prefix attention
+    already reads quantized KV and the error compounds across layers.
+``native``
+    Each backend's own behaviour: IsoQuant and RotorQuant defer, TurboQuant
+    does not. Matches generation, but is not a like-for-like comparison.
 """
 
 from __future__ import annotations
@@ -31,8 +45,25 @@ SINGLE_PASS = "single_pass"
 PREFIX_DECODE = "prefix_decode"
 MODES = (PREFIX_DECODE, SINGLE_PASS)
 
+PREFIX_FP16 = "fp16"
+PREFIX_QUANTIZED = "quantized"
+PREFIX_NATIVE = "native"
+PREFIX_POLICIES = (PREFIX_FP16, PREFIX_QUANTIZED, PREFIX_NATIVE)
+
 _ISO_READ_PATHS = ("fused_metal", "fused_mlx", "unfused_dense")
 _ISO_FP16_PATHS = ("deferred_fp16", "fp16_fallback_cache")
+
+
+def add_prefix_argument(parser) -> None:
+    parser.add_argument(
+        "--prefix-kv",
+        choices=PREFIX_POLICIES,
+        default=PREFIX_FP16,
+        help="prefix_decode: KV that prefix positions attend to, for every backend. "
+        "fp16: unquantized, compressed in bulk after the prefix (default). "
+        "quantized: quantized as it arrives. native: each backend's own behaviour "
+        "(IsoQuant and RotorQuant defer, TurboQuant does not), not like for like.",
+    )
 
 
 def add_arguments(parser) -> None:
@@ -59,11 +90,13 @@ def add_arguments(parser) -> None:
         help="prefix_decode: tokens per forward call while scoring. 1 is the "
         "generation path; larger values attend densely over the dequantized cache.",
     )
+    add_prefix_argument(parser)
     parser.add_argument(
         "--no-deferral",
-        action="store_true",
-        help="Quantize prefill updates as they arrive instead of holding them in FP16 "
-        "until finalize (applies to every compressed backend).",
+        dest="prefix_kv",
+        action="store_const",
+        const=PREFIX_QUANTIZED,
+        help="Alias for --prefix-kv quantized.",
     )
     parser.add_argument(
         "--allow-unverified",
@@ -78,7 +111,7 @@ def settings_from_args(args) -> dict[str, Any]:
         "mode": args.scoring,
         "score_tokens": args.score_tokens,
         "chunk": args.score_chunk,
-        "defer_prefill": not args.no_deferral,
+        "prefix_kv": args.prefix_kv,
     }
 
 
@@ -95,6 +128,12 @@ def iter_caches(cache: Iterable[Any]):
             yield c
 
 
+def make_prompt_cache_for_scoring(model, kv_cache_type: str) -> list[Any]:
+    from mlx_lm.models.cache import make_prompt_cache
+
+    return make_prompt_cache(model, kv_cache_type=kv_cache_type)
+
+
 def set_deferral(cache: Iterable[Any], enabled: bool) -> None:
     """Switch prefill deferral on or off for every compressed cache in ``cache``.
 
@@ -108,6 +147,37 @@ def set_deferral(cache: Iterable[Any], enabled: bool) -> None:
             c.defer_prefill = enabled
         elif not enabled and callable(getattr(c, "finalize_deferred_prefill", None)):
             c.finalize_deferred_prefill()
+
+
+def _never_defers(c: Any) -> bool:
+    """TurboQuant-style cache: quantizes every update, with no deferred mode."""
+    return (
+        hasattr(c, "compressed_keys")
+        and not callable(getattr(c, "finalize_deferred_prefill", None))
+        and not hasattr(c, "defer_prefill")
+    )
+
+
+def _fp16_prefix_cache(cache: Iterable[Any], standins: list[tuple[Any, Any]]) -> list[Any]:
+    """Copy of ``cache`` in which caches that cannot defer are plain KV caches.
+
+    Each replaced cache is recorded in ``standins`` as ``(cache, plain)`` so its
+    contents can be compressed once the prefix is done. Other caches are shared.
+    """
+    from mlx_lm.models.cache import KVCache
+
+    out = []
+    for c in cache:
+        subs = getattr(c, "caches", None)
+        if isinstance(subs, (list, tuple)):
+            out.append(type(c)(*_fp16_prefix_cache(subs, standins)))
+        elif _never_defers(c):
+            plain = KVCache()
+            standins.append((c, plain))
+            out.append(plain)
+        else:
+            out.append(c)
+    return out
 
 
 def _path_totals() -> dict[str, int]:
@@ -161,7 +231,7 @@ def score_tokens(
     score_tokens: int | None = None,
     prefix_tokens: int | None = None,
     chunk: int = 1,
-    defer_prefill: bool = True,
+    prefix_kv: str = PREFIX_FP16,
 ) -> dict[str, Any]:
     """Score ``token_ids`` with the given KV backend; see the module docstring.
 
@@ -171,17 +241,19 @@ def score_tokens(
     ``compressed_path`` (verification that the scored positions read the
     compressed cache; ``checked`` is False for the default backend).
     """
-    from mlx_lm.models.cache import finalize_deferred_kv_caches, make_prompt_cache
+    from mlx_lm.models.cache import finalize_deferred_kv_caches
 
     if mode not in MODES:
         raise ValueError(f"unknown scoring mode {mode!r}; expected one of {MODES}")
+    if prefix_kv not in PREFIX_POLICIES:
+        raise ValueError(f"unknown prefix_kv {prefix_kv!r}; expected one of {PREFIX_POLICIES}")
     if chunk < 1:
         raise ValueError("chunk must be >= 1")
 
     tokens = [int(t) for t in token_ids]
     n = len(tokens)
     prompt = mx.array(tokens)[None]
-    cache = make_prompt_cache(model, kv_cache_type=kv_cache_type)
+    cache = make_prompt_cache_for_scoring(model, kv_cache_type)
 
     if mode == SINGLE_PASS:
         before = _path_totals()
@@ -193,11 +265,16 @@ def score_tokens(
         paths = {"prefill": {}, "scoring": _diff(before, _path_totals())}
     else:
         prefix = resolve_prefix(n, score_tokens, prefix_tokens)
-        if not defer_prefill:
+        if prefix_kv == PREFIX_QUANTIZED:
             set_deferral(cache, False)
+        # Caches without a deferred mode get plain KV caches for the prefix.
+        standins: list[tuple[Any, Any]] = []
+        prefix_cache = _fp16_prefix_cache(cache, standins) if prefix_kv == PREFIX_FP16 else cache
         before = _path_totals()
-        logits = model(prompt[:, :prefix], cache=cache)
+        logits = model(prompt[:, :prefix], cache=prefix_cache)
         mx.eval(logits)
+        for target, plain in standins:
+            target.update_and_fetch(*plain.state)
         finalize_deferred_kv_caches(cache)
         # From here on every backend quantizes an update before it is read.
         set_deferral(cache, False)
@@ -227,7 +304,7 @@ def score_tokens(
         "prefix_tokens": prefix,
         "n_scored": int(lps.size),
         "chunk": chunk if mode == PREFIX_DECODE else n,
-        "defer_prefill": bool(defer_prefill),
+        "prefix_kv": prefix_kv if mode == PREFIX_DECODE else None,
         "nll": nll,
         "ppl": float(math.exp(nll)),
         "token_nll": [float(-x) for x in lps],
@@ -309,7 +386,7 @@ def verify_compressed_path(kv_cache_type: str, cache, scoring_paths: dict[str, i
 
 def summarize(result: dict[str, Any]) -> dict[str, Any]:
     """JSON-friendly subset of a ``score_tokens`` result (no logits, no per-token list)."""
-    keep = ("mode", "n_tokens", "prefix_tokens", "n_scored", "chunk", "defer_prefill", "nll", "ppl", "paths", "compressed_path")
+    keep = ("mode", "n_tokens", "prefix_tokens", "n_scored", "chunk", "prefix_kv", "nll", "ppl", "paths", "compressed_path")
     out = {k: result[k] for k in keep}
     out["nll"] = round(out["nll"], 6)
     out["ppl"] = round(out["ppl"], 4)

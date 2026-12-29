@@ -24,6 +24,8 @@ env:
     tests/test_kimi_mla_isoquant_dkv.py
     tests/test_kimi_linear.py
     tests/test_dedekimi_observer.py
+    tests/test_kv_scoring.py
+    tests/test_compressed_vs_fp16_attention.py
   # Single-kernel variant tests: tracked in #44, excluded until resolved.
   DESELECT: >-
     --deselect tests/test_fused_isoquant_attention.py::TestFusedIsoQuantAttention::test_fully_fused_single_kernel_matches_dense

@@ -123,6 +123,7 @@ def generate_response(
 
 
 _SCORE_TOKENS = 64
+_PREFIX_KV = "fp16"
 
 
 def compute_nll_and_final_logits(
@@ -131,6 +132,7 @@ def compute_nll_and_final_logits(
     *,
     kv_cache_type: str,
     score_tokens: int | None = None,
+    prefix_kv: str | None = None,
 ) -> tuple[float, float, Any, dict[str, Any]]:
     """Mean NLL, PPL, final logits and scoring details for a token prefix.
 
@@ -147,6 +149,7 @@ def compute_nll_and_final_logits(
         kv_cache_type,
         mode=_kv_scoring.PREFIX_DECODE,
         score_tokens=_SCORE_TOKENS if score_tokens is None else score_tokens,
+        prefix_kv=prefix_kv or _PREFIX_KV,
     )
     return r["nll"], r["ppl"], r["final_logits"], _kv_scoring.summarize(r)
 
@@ -398,6 +401,7 @@ def run_ppl_at_depth_test(
             "context_tokens": window_end,
             "scored_tokens": candidate_info["n_scored"],
             "prefix_tokens": candidate_info["prefix_tokens"],
+            "prefix_kv": candidate_info["prefix_kv"],
             "candidate_compressed_path": candidate_info["compressed_path"],
             "default_nll": round(default_nll, 4),
             "default_ppl": round(default_ppl, 4),
@@ -578,6 +582,13 @@ def main():
         default=64,
         help="ppl_at_depth: trailing tokens of each window scored through the decode path",
     )
+    parser.add_argument(
+        "--prefix-kv",
+        choices=("fp16", "quantized", "native"),
+        default="fp16",
+        help="ppl_at_depth: KV that prefix positions attend to, for every backend "
+        "(see scripts/_kv_scoring.py).",
+    )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--temp", type=float, default=0.0)
     parser.add_argument("--kv-cache-type", type=str, default="default")
@@ -590,8 +601,9 @@ def main():
 
     mx, _, load, _ = _runtime()
     mx.random.seed(args.seed)
-    global _SCORE_TOKENS
+    global _SCORE_TOKENS, _PREFIX_KV
     _SCORE_TOKENS = args.score_tokens
+    _PREFIX_KV = args.prefix_kv
 
     print(
         f"Loading model: {args.model}\n"
