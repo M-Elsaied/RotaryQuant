@@ -95,10 +95,10 @@ def attention(module, query, key, value, attention_mask, scaling=None, dropout=0
         n = query.shape[1] // k.shape[1]
         k, v = k.repeat_interleave(n, 1), v.repeat_interleave(n, 1)
         if start == 0:
-            return F.scaled_dot_product_attention(q, k, v, is_causal=True)
+            return F.scaled_dot_product_attention(q, k, v, is_causal=True, scale=scaling)
         t = k.shape[2]
         mask = torch.ones(q.shape[2], t, dtype=torch.bool, device=q.device).tril(start)
-        return F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+        return F.scaled_dot_product_attention(q, k, v, attn_mask=mask, scale=scaling)
 
     cfg, layer = STATE["config"], module.layer_idx
     if STATE["stage"] == "prefix":
@@ -144,6 +144,15 @@ def nll(model, ids, prefix, cfg=None, policy="fp16"):
     return torch.stack(out).tolist(), kv
 
 
+def check_full_attention(config, context):
+    """Stop if a layer would not attend to the whole window: the hook uses a causal mask."""
+    kinds = set(getattr(config, "layer_types", None) or ["full_attention"])
+    window = getattr(config, "sliding_window", None)
+    if kinds == {"full_attention"} or (kinds <= {"full_attention", "sliding_attention"} and window and window >= context):
+        return
+    raise SystemExit(f"unsupported attention layers {sorted(kinds)} (window {window}) at context {context}")
+
+
 def load_ids(tok, path):
     if str(path).endswith(".parquet"):
         import pyarrow.parquet as pq
@@ -183,6 +192,7 @@ def main():
     ).to(dev).eval()
     c = model.config
     d = getattr(c, "head_dim", None) or c.hidden_size // c.num_attention_heads
+    check_full_attention(c, args.context)
     STATE["skip"] = args.skip_layers
     ids = load_ids(tok, args.data)
     prefix = args.context - args.score_tokens - 1

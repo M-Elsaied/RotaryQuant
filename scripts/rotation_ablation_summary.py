@@ -21,6 +21,23 @@ CONTRASTS = [
 ]
 
 
+SAME = (
+    "schema", "engine", "dtype", "dataset", "stride", "prefix_tokens", "scored_tokens", "skip_layers",
+    "compressed_layers", "head_dim", "kv_heads", "layers", "configs",
+)
+
+
+def check_same(name, runs):
+    """Files are pooled only if they come from one experiment."""
+    first = runs[0]
+    for r in runs[1:]:
+        bad = [k for k in SAME if r.get(k) != first.get(k)]
+        if set(r["nll"]) != set(first["nll"]):
+            bad.append("prefix policies or configurations")
+        if bad:
+            raise SystemExit(f"{name}: files differ in {', '.join(bad)}; summarize them separately")
+
+
 def load(paths):
     """Group files of one model and context; windows are concatenated."""
     runs = defaultdict(list)
@@ -29,8 +46,7 @@ def load(paths):
         runs[r["model"], r["context"]].append(r)
     for (model, ctx), rs in runs.items():
         rs.sort(key=lambda r: r["first_window"])
-        if len({r["stride"] for r in rs}) > 1:
-            raise SystemExit(f"{model} {ctx}: files use different strides")
+        check_same(f"{model} {ctx}", rs)
         seen = [w for r in rs for w in range(r["first_window"], r["first_window"] + len(r["fp"]))]
         if len(seen) != len(set(seen)):
             raise SystemExit(f"{model} {ctx}: overlapping windows")
