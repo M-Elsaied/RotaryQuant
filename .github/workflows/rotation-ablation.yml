@@ -16,36 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 0, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 8, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 16, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 24, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 32, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 40, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 48, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 56, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 0, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 8, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 16, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 24, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 32, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 40, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 48, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 56, "windows": 8, "stride": 9}
-          - {"model": "Qwen/Qwen2.5-0.5B", "context": 512, "policies": "fp16,quantized", "first": 0, "windows": 32, "stride": 9}
-          - {"model": "Qwen/Qwen2.5-0.5B", "context": 512, "policies": "fp16,quantized", "first": 32, "windows": 32, "stride": 9}
-          - {"model": "Qwen/Qwen2.5-1.5B", "context": 2048, "policies": "fp16", "first": 0, "windows": 8, "stride": 4}
-          - {"model": "Qwen/Qwen2.5-1.5B", "context": 2048, "policies": "fp16", "first": 8, "windows": 8, "stride": 4}
-          - {"model": "Qwen/Qwen2.5-1.5B", "context": 2048, "policies": "fp16", "first": 16, "windows": 8, "stride": 4}
-          - {"model": "Qwen/Qwen2.5-1.5B", "context": 2048, "policies": "fp16", "first": 24, "windows": 8, "stride": 4}
-          - {"model": "Qwen/Qwen3-1.7B", "context": 2048, "policies": "fp16", "first": 0, "windows": 8, "stride": 4}
-          - {"model": "Qwen/Qwen3-1.7B", "context": 2048, "policies": "fp16", "first": 8, "windows": 8, "stride": 4}
-          - {"model": "Qwen/Qwen3-1.7B", "context": 2048, "policies": "fp16", "first": 16, "windows": 8, "stride": 4}
-          - {"model": "Qwen/Qwen3-1.7B", "context": 2048, "policies": "fp16", "first": 24, "windows": 8, "stride": 4}
-          - {"model": "HuggingFaceTB/SmolLM2-1.7B", "context": 512, "policies": "fp16,quantized", "first": 0, "windows": 8, "stride": 9}
-          - {"model": "HuggingFaceTB/SmolLM2-1.7B", "context": 512, "policies": "fp16,quantized", "first": 8, "windows": 8, "stride": 9}
-          - {"model": "HuggingFaceTB/SmolLM2-1.7B", "context": 512, "policies": "fp16,quantized", "first": 16, "windows": 8, "stride": 9}
-          - {"model": "HuggingFaceTB/SmolLM2-1.7B", "context": 512, "policies": "fp16,quantized", "first": 24, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 2048, "policies": "fp16", "first": 16, "windows": 4, "stride": 4}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 2048, "policies": "fp16", "first": 20, "windows": 4, "stride": 4}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 2048, "policies": "fp16", "first": 24, "windows": 4, "stride": 4}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 2048, "policies": "fp16", "first": 28, "windows": 4, "stride": 4}
     env:
       MODEL: ${{ matrix.model }}
       CONTEXT: ${{ matrix.context }}
@@ -67,7 +41,7 @@ jobs:
           mkdir -p out
           python scripts/rotation_ablation_torch.py --model "$MODEL" --data wikitext.txt \
             --context "$CONTEXT" --policies "$POLICIES" --first-window "$FIRST" \
-            --windows "$WINDOWS" --stride "$STRIDE" --batch 2 --minutes 170 --output-json "out/$NAME.json"
+            --windows "$WINDOWS" --stride "$STRIDE" --batch 1 --minutes 170 --output-json "out/$NAME.json"
           echo "NAME=$NAME" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         if: always()
