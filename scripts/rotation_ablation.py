@@ -121,8 +121,8 @@ def main():
 
     from mlx_lm import load
 
+    model, tok = load(args.model)  # downloads the model on first use
     provenance = collect_provenance(args.model, args)
-    model, tok = load(args.model)
     ids = tok.encode(Path(args.data).read_text(encoding="utf-8"), add_special_tokens=False)
     probe = [c for c in _kv_scoring.make_prompt_cache_for_scoring(model, "isoquant") if hasattr(c, "head_dim")]
     if not probe:
