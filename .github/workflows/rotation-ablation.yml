@@ -1,0 +1,60 @@
+name: rotation-ablation
+
+# KV rotation ablation on small models (CPU, PyTorch). Manual runs only.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        default: Qwen/Qwen2.5-1.5B
+      context:
+        default: "512"
+      policies:
+        default: fp16,quantized
+      shards:
+        description: JSON list of first windows
+        default: "[0, 8, 16, 24]"
+      windows:
+        description: windows per shard
+        default: "8"
+      stride:
+        default: "9"
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        first: ${{ fromJSON(inputs.shards) }}
+    env:
+      MODEL: ${{ inputs.model }}
+      CONTEXT: ${{ inputs.context }}
+      POLICIES: ${{ inputs.policies }}
+      WINDOWS: ${{ inputs.windows }}
+      FIRST: ${{ matrix.first }}
+      STRIDE: ${{ inputs.stride }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers safetensors numpy
+      - run: python scripts/get_wikitext.py wikitext.txt
+      - run: |
+          NAME="$(basename "$MODEL")_${CONTEXT}_${FIRST}"
+          mkdir -p out
+          python scripts/rotation_ablation_torch.py --model "$MODEL" --data wikitext.txt \
+            --context "$CONTEXT" --policies "$POLICIES" --first-window "$FIRST" \
+            --windows "$WINDOWS" --stride "$STRIDE" --batch 2 --minutes 280 --output-json "out/$NAME.json"
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ablation-${{ strategy.job-index }}
+          path: out/
