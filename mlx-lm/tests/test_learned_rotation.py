@@ -57,6 +57,15 @@ class FitTest(unittest.TestCase):
             self.assertLess(np.abs(b[:, outside]).max(initial=0), 1e-5)
             self.assertLessEqual(after, before)
 
+    def test_large_steps_stay_on_the_rotation_group(self):
+        """Few, strongly uneven vectors give a large gradient; the full rotation must not blow up."""
+        rng = np.random.default_rng(0)
+        x = fit.unit(mx.array((rng.normal(size=(1, 60, 64)) * np.linspace(0.01, 3, 64) ** 3 + 1).astype(np.float32)))
+        for n in (4, 64):
+            r, before, after = fit.fit_blocks(x, n, CB, steps=60, lr=20.0)
+            np.testing.assert_allclose(r[0] @ r[0].T, np.eye(64), atol=1e-4)
+            self.assertLessEqual(after, before)
+
     def test_fitted_codebook_lowers_the_error(self):
         x = fit.unit(mx.random.normal((2, 2000, 64)) ** 3)
         h = np.stack([rot.hadamard(64)] * 2)

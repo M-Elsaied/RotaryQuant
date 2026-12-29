@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [Qwen/Qwen2.5-0.5B, Qwen/Qwen2.5-1.5B]
+        model: [Qwen/Qwen2.5-0.5B, Qwen/Qwen2.5-1.5B, Qwen/Qwen3-1.7B]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,7 +24,7 @@ jobs:
           mkdir -p out
       - run: |
           python scripts/learned_rotation.py --model ${{ matrix.model }} --data wikitext103_test.txt --float32 \
-            --windows 2 --fit-windows 1 --fit-steps 15 --bits 3 --output-json out/$(basename ${{ matrix.model }}).json 2>&1 | tee out/$(basename ${{ matrix.model }}).log
+            --windows 2 --fit-windows 2 --fit-steps 60 --context 256 --score-tokens 128 --output-json out/$(basename ${{ matrix.model }}).json 2>&1 | tee out/$(basename ${{ matrix.model }}).log
           python scripts/learned_rotation_report.py out/*.json
       - uses: actions/upload-artifact@v4
         if: always()

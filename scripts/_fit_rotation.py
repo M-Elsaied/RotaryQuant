@@ -60,8 +60,10 @@ def fit_blocks(x, n, codebook, steps=200, lr=0.5, momentum=0.9):
             best = mx.where(better, err, best)
             best_r = mx.where(better[:, None, None, None], r, best_r)
         vel = momentum * vel + (g - mx.swapaxes(g, -1, -2)) / 2
-        step = lr * (1 - i / steps)
-        r = _orthogonalize(r - step * vel @ r)
+        a = lr * (1 - i / steps) * vel
+        # Bounded steps keep the iterate where _orthogonalize converges.
+        a = a * mx.minimum(1.0, 0.5 / mx.maximum(mx.linalg.norm(a, axis=(-2, -1), keepdims=True), 1e-12))
+        r = _orthogonalize(r - a @ r)
         mx.eval(r, vel, best, best_r)
     b = np.array(_orthogonalize(best_r))
     out = np.zeros((h, d, d), dtype=np.float32)
