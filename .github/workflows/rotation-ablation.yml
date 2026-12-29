@@ -2,22 +2,8 @@ name: rotation-ablation
 
 # KV rotation ablation on small models (CPU, PyTorch). Manual runs only.
 on:
-  workflow_dispatch:
-    inputs:
-      model:
-        default: Qwen/Qwen2.5-1.5B
-      context:
-        default: "512"
-      policies:
-        default: fp16,quantized
-      shards:
-        description: JSON list of first windows
-        default: "[0, 8, 16, 24]"
-      windows:
-        description: windows per shard
-        default: "8"
-      stride:
-        default: "9"
+  push:
+    branches: [run/rotation-ablation]
 
 permissions:
   contents: read
@@ -29,14 +15,44 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        first: ${{ fromJSON(inputs.shards) }}
+        include:
+          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 0, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 8, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 16, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 24, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 32, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 40, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 48, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen2.5-1.5B", "context": 512, "policies": "fp16,quantized", "first": 56, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 0, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 8, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 16, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 24, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 32, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 40, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 48, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 512, "policies": "fp16,quantized", "first": 56, "windows": 8, "stride": 9}
+          - {"model": "Qwen/Qwen2.5-0.5B", "context": 512, "policies": "fp16,quantized", "first": 0, "windows": 32, "stride": 9}
+          - {"model": "Qwen/Qwen2.5-0.5B", "context": 512, "policies": "fp16,quantized", "first": 32, "windows": 32, "stride": 9}
+          - {"model": "Qwen/Qwen2.5-1.5B", "context": 2048, "policies": "fp16", "first": 0, "windows": 8, "stride": 4}
+          - {"model": "Qwen/Qwen2.5-1.5B", "context": 2048, "policies": "fp16", "first": 8, "windows": 8, "stride": 4}
+          - {"model": "Qwen/Qwen2.5-1.5B", "context": 2048, "policies": "fp16", "first": 16, "windows": 8, "stride": 4}
+          - {"model": "Qwen/Qwen2.5-1.5B", "context": 2048, "policies": "fp16", "first": 24, "windows": 8, "stride": 4}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 2048, "policies": "fp16", "first": 0, "windows": 8, "stride": 4}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 2048, "policies": "fp16", "first": 8, "windows": 8, "stride": 4}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 2048, "policies": "fp16", "first": 16, "windows": 8, "stride": 4}
+          - {"model": "Qwen/Qwen3-1.7B", "context": 2048, "policies": "fp16", "first": 24, "windows": 8, "stride": 4}
+          - {"model": "HuggingFaceTB/SmolLM2-1.7B", "context": 512, "policies": "fp16,quantized", "first": 0, "windows": 8, "stride": 9}
+          - {"model": "HuggingFaceTB/SmolLM2-1.7B", "context": 512, "policies": "fp16,quantized", "first": 8, "windows": 8, "stride": 9}
+          - {"model": "HuggingFaceTB/SmolLM2-1.7B", "context": 512, "policies": "fp16,quantized", "first": 16, "windows": 8, "stride": 9}
+          - {"model": "HuggingFaceTB/SmolLM2-1.7B", "context": 512, "policies": "fp16,quantized", "first": 24, "windows": 8, "stride": 9}
     env:
-      MODEL: ${{ inputs.model }}
-      CONTEXT: ${{ inputs.context }}
-      POLICIES: ${{ inputs.policies }}
-      WINDOWS: ${{ inputs.windows }}
+      MODEL: ${{ matrix.model }}
+      CONTEXT: ${{ matrix.context }}
+      POLICIES: ${{ matrix.policies }}
+      WINDOWS: ${{ matrix.windows }}
       FIRST: ${{ matrix.first }}
-      STRIDE: ${{ inputs.stride }}
+      STRIDE: ${{ matrix.stride }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -51,7 +67,7 @@ jobs:
           mkdir -p out
           python scripts/rotation_ablation_torch.py --model "$MODEL" --data wikitext.txt \
             --context "$CONTEXT" --policies "$POLICIES" --first-window "$FIRST" \
-            --windows "$WINDOWS" --stride "$STRIDE" --batch 2 --minutes 280 --output-json "out/$NAME.json"
+            --windows "$WINDOWS" --stride "$STRIDE" --batch 2 --minutes 170 --output-json "out/$NAME.json"
           echo "NAME=$NAME" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         if: always()
