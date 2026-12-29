@@ -33,7 +33,7 @@ Setup, from the repository root on this branch:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e mlx-lm -e . huggingface_hub pytest
+pip install -e mlx-lm -e . huggingface_hub pytest pytest-timeout
 python scripts/get_wikitext.py wikitext103_test.txt
 python -m pytest mlx-lm/tests/test_rotation_ablation.py mlx-lm/tests/test_kv_scoring.py -q
 ```
@@ -51,11 +51,11 @@ The runs:
 ```bash
 # A
 python scripts/rotation_ablation.py --model mlx-community/Qwen3-30B-A3B-4bit \
-  --data wikitext103_test.txt --context 512 --stride 9 --windows 32 \
+  --data wikitext103_test.txt --context 512 --stride 9 --windows 32 --fused-windows 8 \
   --output-json results/rotation_ablation/mlx_qwen3-30b-a3b_512.json
 # B
 python scripts/rotation_ablation.py --model mlx-community/Qwen3-30B-A3B-4bit \
-  --data wikitext103_test.txt --context 2048 --stride 4 --windows 16 --policies fp16 \
+  --data wikitext103_test.txt --context 2048 --stride 4 --windows 16 --policies fp16 --fused-windows 4 \
   --output-json results/rotation_ablation/mlx_qwen3-30b-a3b_2048.json
 # C
 python scripts/rotation_ablation.py --model mlx-community/Llama-3.3-70B-Instruct-4bit \
@@ -68,5 +68,5 @@ Results are written after every window, so a run can be stopped at any point and
 To report: commit the JSON files to this branch, or attach them to the PR, and paste
 
 1. the output of `python scripts/rotation_ablation_summary.py results/rotation_ablation/mlx_*.json`,
-2. the `fused check` lines (one-call and token-by-token values should agree within 0.05),
+2. the `fused check` lines. Judge the mean signed gap (token by token minus one call) over all checked windows, not one window: at 3 bits a single window can move by several hundredths with chunk size alone. The check covers the fused kernels only; the tables are scored in one call through the dense read path,
 3. chip, memory and macOS version, and anything that failed.

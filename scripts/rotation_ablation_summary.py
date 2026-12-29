@@ -17,7 +17,7 @@ B = 10000
 CONTRASTS = [
     ("wht:3", "none:3"), ("wht_so4:3", "wht:3"), ("rwht:3", "wht:3"), ("rwht_so4:3", "rwht:3"),
     ("dense:3", "wht:3"), ("dense:3", "wht_so4:3"), ("wht:3", "affine:3"), ("wht:4", "affine:4"),
-    ("wht:3:gauss", "wht:3"),
+    ("wht:3:gauss", "wht:3"), ("wht_so4:4", "wht:4"), ("dense:4", "wht_so4:4"),
 ]
 
 
