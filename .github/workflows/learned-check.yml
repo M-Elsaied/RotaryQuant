@@ -1,0 +1,33 @@
+name: learned-check
+on:
+  push:
+    branches: [run/learned-rotation-check]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [Qwen/Qwen2.5-0.5B, Qwen/Qwen2.5-1.5B, Qwen/Qwen3-1.7B]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install "mlx[cpu]"
+          pip install -e mlx-lm -e . huggingface_hub
+          python scripts/get_wikitext.py wikitext103_test.txt
+          mkdir -p out
+      - run: |
+          python scripts/learned_rotation.py --model ${{ matrix.model }} --data wikitext103_test.txt --float32 \
+            --windows 6 --fit-windows 4 --fit-steps 60 --minutes 40 --output-json out/$(basename ${{ matrix.model }}).json 2>&1 | tee out/$(basename ${{ matrix.model }}).log
+          python scripts/learned_rotation_report.py out/*.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-${{ strategy.job-index }}
+          path: out/
