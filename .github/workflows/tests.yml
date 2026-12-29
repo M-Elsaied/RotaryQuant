@@ -55,7 +55,7 @@ jobs:
         run: python -m pytest $SUBSET $DESELECT -q -rs
 
   metal:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -81,7 +81,7 @@ jobs:
 
   full-suite:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 90
     continue-on-error: true
     steps:
@@ -102,5 +102,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pytest-macos-14
+          name: pytest-macos-15
           path: ci-out/
