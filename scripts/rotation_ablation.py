@@ -57,7 +57,11 @@ class AffineKVCache:
 
 
 def make_cache(model, cfg):
-    """Prompt cache with ``cfg`` in every layer that IsoQuant would compress."""
+    """Prompt cache with ``cfg`` in every layer that IsoQuant would compress.
+
+    ``cfg["rotations"]`` and ``cfg["codebooks"]`` (lists over the compressed
+    layers) replace the generated rotation and the shipped codebook.
+    """
     from mlx_lm.models.mlx_isoquant import IsoQuantKVCache
     from mlx_lm.models.mlx_turboquant import get_default_codebook_dir
 
@@ -78,13 +82,19 @@ def make_cache(model, cfg):
         )
         if new._fallback_cache is not None:
             raise SystemExit(f"no codebook for head_dim={c.head_dim}, {cfg['bits']} bits")
-        r = rot.build(cfg["kind"], c.num_heads, c.head_dim, cfg.get("seed", 0), c.layer_idx or 0)
+        if "rotations" in cfg:
+            r = cfg["rotations"][n - 1]
+        else:
+            r = rot.build(cfg["kind"], c.num_heads, c.head_dim, cfg.get("seed", 0), c.layer_idx or 0)
         new.rotation_matrices = mx.array(r)
         new.block_matrices = new.block_matrices_t = None
         new._use_hadamard = False
         new._resolve_fused_encode_gate()
         if cfg.get("codebook") == "gauss":
             cb, bd = rot.gaussian_codebook(c.head_dim, cfg["bits"])
+            new.compressor.centroids, new.compressor.boundaries = mx.array(cb), mx.array(bd)
+        if "codebooks" in cfg:
+            cb, bd = cfg["codebooks"][n - 1]
             new.compressor.centroids, new.compressor.boundaries = mx.array(cb), mx.array(bd)
         out.append(new)
     if not n:
