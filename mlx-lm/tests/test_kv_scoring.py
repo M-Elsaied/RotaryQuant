@@ -134,7 +134,7 @@ class KVScoringTest(unittest.TestCase):
         self.assertLess(abs(four["nll"] - one["nll"]), 1e-2)
 
     def test_isoquant_without_deferral_compresses_during_prefill(self):
-        r = self.score("isoquant", defer_prefill=False)
+        r = self.score("isoquant", prefix_kv=_kv_scoring.PREFIX_QUANTIZED)
         prefill = r["paths"]["prefill"]
         self.assertEqual(prefill.get("deferred_fp16", 0), 0)
         self.assertEqual(prefill.get("decode_write", 0), 4)
@@ -164,6 +164,94 @@ class KVScoringTest(unittest.TestCase):
         """The asymmetry of the old harness: TurboQuant is quantized, IsoQuant is not."""
         r = self.score("turboquant", mode=_kv_scoring.SINGLE_PASS)
         self.assertTrue(r["compressed_path"]["ok"], r["compressed_path"]["reasons"])
+
+    # ----- the prefix policy is the same for every backend
+
+    def _prefix_store(self, policy):
+        """TurboQuant caches as they stand after a prefix under ``policy``."""
+        seen = {}
+        real = _kv_scoring.make_prompt_cache_for_scoring
+
+        def spy(model, kv_type):
+            seen["cache"] = real(model, kv_type)
+            return seen["cache"]
+
+        with mock.patch.object(_kv_scoring, "make_prompt_cache_for_scoring", spy):
+            self.score("turboquant", prefix_kv=policy)
+        return seen["cache"]
+
+    def test_turboquant_fp16_prefix_stores_quantized_fp16_kv(self):
+        """The bulk-compressed prefix equals quantizing the default cache's KV."""
+        plain = make_prompt_cache(self.model)
+        mx.eval(self.model(mx.array(self.tokens[:PREFIX])[None], cache=plain))
+        ref = make_prompt_cache(self.model, kv_cache_type="turboquant")
+        for p, r in zip(plain, ref):
+            r.update_and_fetch(*p.state)
+        got = self._prefix_store(_kv_scoring.PREFIX_FP16)
+        for r, g in zip(ref, got):
+            for store in ("compressed_keys", "compressed_values"):
+                a = np.array(getattr(r, store)["indices"])
+                b = np.array(getattr(g, store)["indices"])[..., :PREFIX, :]
+                np.testing.assert_array_equal(a, b)
+
+    def test_backends_with_the_same_rotation_score_the_same(self):
+        """With one rotation and codebook the backends differ only in policy.
+
+        IsoQuant caches are given TurboQuant's rotations, so any score gap left
+        under a shared policy would come from the harness.
+        """
+        tq = make_prompt_cache(self.model, kv_cache_type="turboquant")
+        real = _kv_scoring.make_prompt_cache_for_scoring
+
+        def same_rotation(model, kv_type):
+            cache = real(model, kv_type)
+            if kv_type == "isoquant":
+                for c, t in zip(cache, tq):
+                    c.rotation_matrices = t.rotation_matrices
+                    c.block_matrices = c.block_matrices_t = None
+                    c._use_hadamard = False
+                    c._resolve_fused_encode_gate()
+            return cache
+
+        gaps = {}
+        with mock.patch.object(_kv_scoring, "make_prompt_cache_for_scoring", same_rotation):
+            for policy in _kv_scoring.PREFIX_POLICIES:
+                a = self.score("turboquant", prefix_kv=policy)
+                b = self.score("isoquant", prefix_kv=policy)
+                self.assertTrue(a["compressed_path"]["ok"], a["compressed_path"]["reasons"])
+                self.assertTrue(b["compressed_path"]["ok"], b["compressed_path"]["reasons"])
+                gaps[policy] = np.abs(np.subtract(a["token_nll"], b["token_nll"])).max()
+        self.assertLess(gaps["fp16"], 1e-3, gaps)
+        self.assertLess(gaps["quantized"], 1e-3, gaps)
+        self.assertGreater(gaps["native"], 1e-2, gaps)
+
+    def test_native_policy_is_each_backends_own(self):
+        for kv_type, own in (("turboquant", "quantized"), ("isoquant", "fp16")):
+            native = self.score(kv_type, prefix_kv="native")
+            same = self.score(kv_type, prefix_kv=own)
+            self.assertEqual(native["token_nll"], same["token_nll"])
+
+    def test_rotorquant_policies_are_verified(self):
+        for policy in ("fp16", "quantized"):
+            r = self.score("rotorquant", prefix_kv=policy)
+            self.assertTrue(r["compressed_path"]["ok"], r["compressed_path"]["reasons"])
+            self.assertEqual(r["prefix_kv"], policy)
+
+    def test_prefix_cache_handles_nested_and_unrelated_caches(self):
+        from mlx_lm.models.cache import CacheList, KVCache
+
+        tq = make_prompt_cache(self.model, kv_cache_type="turboquant")
+        iso = make_prompt_cache(self.model, kv_cache_type="isoquant")
+        plain, standins = KVCache(), []
+        out = _kv_scoring._fp16_prefix_cache([CacheList(tq[0], plain), iso[0], tq[1]], standins)
+        self.assertEqual([t for t, _ in standins], [tq[0], tq[1]])
+        self.assertIs(out[0][1], plain)
+        self.assertIs(out[1], iso[0])
+        self.assertIsInstance(out[0][0], KVCache)
+
+    def test_unknown_policy_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.score("isoquant", prefix_kv="other")
 
     # ----- multi-query attention on a finalized IsoQuant cache
 

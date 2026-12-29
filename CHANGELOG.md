@@ -63,6 +63,13 @@ All notable changes to this project will be documented in this file.
   `--scoring single_pass`. Results carry `schema_version: 4`, a `scoring` block,
   per-backend `compressed_path` verification, and the run exits 1 when a
   compressed backend did not read its compressed cache (`--allow-unverified`).
+- **Every backend gets the same prefix policy when scored** (`--prefix-kv`,
+  `scripts/_kv_scoring.py`). Before this, IsoQuant processed the prefix on FP16
+  KV while TurboQuant processed it on quantized KV, so the scores were not like
+  for like even with `prefix_decode`. The default is now `fp16` for all
+  backends; `quantized` applies quantized prefix attention to all of them;
+  `native` restores the earlier behaviour. Results carry `schema_version: 5` and
+  record `prefix_kv`. `prefix_decode` numbers from schema 4 correspond to `native`.
 - `IsoQuantKVCache.fused_attention` accepts multi-token queries (dense attention
   over the dequantized cache, recorded as `unfused_dense`); a non-deferred cache
   can take its first write without a prior finalize; reconstructed K/V follow

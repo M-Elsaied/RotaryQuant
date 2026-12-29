@@ -9,10 +9,12 @@ prefix and the trailing ``--score-tokens`` positions. The prefix is prefilled
 and the caches are finalized (bulk compression), then the trailing tokens are
 fed through the decode path one at a time and only those are scored, so the
 numbers reflect the compressed cache every backend reads during generation.
+Every backend processes the prefix the same way: on unquantized KV by default,
+or on quantized KV with ``--prefix-kv quantized``.
 ``--scoring single_pass`` restores the older single forward pass, in which
 IsoQuant scores FP16 KV (deferred prefill) while TurboQuant scores its quantized
-cache; it is kept for comparison with earlier artifacts. Each compressed backend records whether its compressed cache was
-actually read; the run exits 1 otherwise unless ``--allow-unverified`` is set.
+cache; it is kept for comparison with earlier artifacts. Each compressed backend
+records whether its compressed cache was actually read; the run exits 1 otherwise unless ``--allow-unverified`` is set.
 
 Usage:
     python scripts/measure_kv_fidelity.py --model <path> --output-json results/kv_fidelity.json
@@ -79,7 +81,7 @@ def _score_text(model, tokenizer, text, kv_cache_type, max_tokens, scoring):
         mode=scoring["mode"],
         score_tokens=scoring["score_tokens"],
         chunk=scoring["chunk"],
-        defer_prefill=scoring["defer_prefill"],
+        prefix_kv=scoring["prefix_kv"],
     )
 
 
@@ -109,7 +111,7 @@ def measure_logit_similarity(model, tokenizer, text, kv_cache_type, max_tokens=2
         mode=scoring["mode"],
         score_tokens=scoring["score_tokens"],
         chunk=scoring["chunk"],
-        defer_prefill=scoring["defer_prefill"],
+        prefix_kv=scoring["prefix_kv"],
     )
     ref = _kv_scoring.score_tokens(model, tokens, "default", **kw)
     cand = _kv_scoring.score_tokens(model, tokens, kv_cache_type, **kw)
@@ -132,7 +134,7 @@ _DEFAULT_SCORING = {
     "mode": _kv_scoring.PREFIX_DECODE,
     "score_tokens": 128,
     "chunk": 1,
-    "defer_prefill": True,
+    "prefix_kv": _kv_scoring.PREFIX_FP16,
 }
 
 
@@ -270,7 +272,7 @@ def _run_single_depth(model, tokenizer, texts, args, provenance):
     """Single-depth mode."""
     scoring = _kv_scoring.settings_from_args(args)
     results = {
-        "schema_version": 4,
+        "schema_version": 5,
         "mode": "single_depth",
         "metric_note": (
             "cosine/top5 metrics below are computed on final logits versus the "
@@ -338,7 +340,7 @@ def _run_multi_depth(model, tokenizer, texts, depth_list, args, provenance):
     """Multi-depth mode: PPL at each depth for each backend, with deltas."""
     scoring = _kv_scoring.settings_from_args(args)
     results = {
-        "schema_version": 4,
+        "schema_version": 5,
         "mode": "multi_depth",
         "model": args.model,
         "seed": args.seed,
