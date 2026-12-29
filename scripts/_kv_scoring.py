@@ -232,8 +232,11 @@ def score_tokens(
     prefix_tokens: int | None = None,
     chunk: int = 1,
     prefix_kv: str = PREFIX_FP16,
+    cache: list[Any] | None = None,
 ) -> dict[str, Any]:
     """Score ``token_ids`` with the given KV backend; see the module docstring.
+
+    ``cache`` replaces the prompt cache that would be built for ``kv_cache_type``.
 
     Returns a dict with ``nll``, ``ppl``, ``n_scored``, ``prefix_tokens``,
     ``token_nll`` (per scored position), ``final_logits`` (last step, float32),
@@ -253,7 +256,8 @@ def score_tokens(
     tokens = [int(t) for t in token_ids]
     n = len(tokens)
     prompt = mx.array(tokens)[None]
-    cache = make_prompt_cache_for_scoring(model, kv_cache_type)
+    if cache is None:
+        cache = make_prompt_cache_for_scoring(model, kv_cache_type)
 
     if mode == SINGLE_PASS:
         before = _path_totals()
