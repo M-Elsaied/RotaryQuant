@@ -255,6 +255,37 @@ class KVScoringTest(unittest.TestCase):
 
     # ----- multi-query attention on a finalized IsoQuant cache
 
+    def test_dense_qwen3_reads_compressed_cache(self):
+        from mlx_lm.models import qwen3
+
+        mx.random.seed(0)
+        model = qwen3.Model(
+            qwen3.ModelArgs(
+                model_type="qwen3",
+                hidden_size=256,
+                num_hidden_layers=4,
+                intermediate_size=512,
+                num_attention_heads=4,
+                num_key_value_heads=2,
+                head_dim=64,
+                rms_norm_eps=1e-5,
+                vocab_size=256,
+                max_position_embeddings=1024,
+                rope_theta=1e6,
+                tie_word_embeddings=True,
+            )
+        )
+        model.update(tree_map(lambda p: p.astype(mx.float32), model.parameters()))
+        mx.eval(model.parameters())
+        for kv_type in ("isoquant", "turboquant"):
+            with self.subTest(kv_type):
+                one, many = (
+                    _kv_scoring.score_tokens(model, self.tokens, kv_type, prefix_tokens=PREFIX, chunk=c)
+                    for c in (1, 8)
+                )
+                self.assertTrue(one["compressed_path"]["ok"], one["compressed_path"])
+                np.testing.assert_allclose(one["token_nll"], many["token_nll"], atol=1e-2)
+
     def test_multi_query_fused_attention_matches_dense(self):
         cache = IsoQuantKVCache(
             num_heads=2, head_dim=64, bit_width=3, layer_idx=0,
