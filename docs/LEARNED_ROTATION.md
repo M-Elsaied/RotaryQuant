@@ -37,6 +37,10 @@ Overall:
 
 The same table is reported for 2 bits. It is a secondary result and cannot change the 3-bit decision. Settings are not changed and configurations are not added after a full run has started.
 
+## Result
+
+SO(4) is dropped at 3 bits. `fit4` against `wht`: FAIL on Qwen2.5-1.5B (-3 % of the loss removed), PASS on Qwen3-1.7B (15 %), INCONCLUSIVE on Qwen3-30B-A3B (3 %). It was not reliably better than both cheaper controls on any model. Tables and raw data: `results/learned_rotation/`.
+
 ## Mac runs
 
 Needs Apple Silicon with 32 GB or more for the 30B model.

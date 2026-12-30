@@ -126,6 +126,9 @@ All notable changes to this project will be documented in this file.
   measurement (deferred).
 
 ### Fixed
+- Dense Qwen3 (`mlx_lm/models/qwen3.py`) reads the TurboQuant and IsoQuant
+  caches. Before, decoding with either cache attended to the latest chunk only
+  or failed with a shape error.
 - Mermaid diagram parse errors (escaped parentheses in node labels)
 - Symbol reference table rendering (`\mathfrak` replaced with plain notation)
 - `scripts/profile_npt8_metal.py`: pinned `ISOQUANT_FUSED_ENCODE=0` at
