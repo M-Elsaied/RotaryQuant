@@ -10,6 +10,8 @@ from mlx.nn.layers.distributed import shard_linear
 from .activations import swiglu
 from .base import BaseModelArgs, create_attention_mask, scaled_dot_product_attention
 from .cache import KVCache, RotatingKVCache
+from .mlx_isoquant import IsoQuantKVCache
+from .mlx_turboquant import TurboQuantKVCache
 from .rope_utils import initialize_rope
 
 
@@ -94,9 +96,22 @@ class Attention(nn.Module):
             queries = self.rope(queries)
             keys = self.rope(keys)
 
-        output = scaled_dot_product_attention(
-            queries, keys, values, cache=cache, scale=self.scale, mask=mask
-        )
+        # Compressed caches return only the latest chunk: attend over the full history
+        if isinstance(cache, IsoQuantKVCache) and cache.supports_fused_attention:
+            output = cache.fused_attention(queries, scale=self.scale, mask=mask)
+        elif isinstance(cache, TurboQuantKVCache):
+            output = scaled_dot_product_attention(
+                queries,
+                cache.reconstruct_keys(),
+                cache.get_values(),
+                cache=None,
+                scale=self.scale,
+                mask=mask,
+            )
+        else:
+            output = scaled_dot_product_attention(
+                queries, keys, values, cache=cache, scale=self.scale, mask=mask
+            )
 
         output = output.transpose(0, 2, 1, 3).reshape(B, L, -1)
         return self.o_proj(output)
