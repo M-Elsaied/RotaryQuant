@@ -29,6 +29,7 @@ env:
     tests/test_rotation_ablation.py
     tests/test_learned_rotation.py
     tests/test_fitted_codebook.py
+    tests/test_offset_ablation.py
   # Single-kernel variant tests: tracked in #44, excluded until resolved.
   DESELECT: >-
     --deselect tests/test_fused_isoquant_attention.py::TestFusedIsoQuantAttention::test_fully_fused_single_kernel_matches_dense

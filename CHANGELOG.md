@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `scripts/offset_ablation.py`, `scripts/offset_ablation_report.py`: 3-bit KV
+  cache with the shared key offset kept or removed, for several rotations and
+  `mx.quantize`. See `docs/OFFSET_ABLATION.md`.
 - **Fused write-path compression** (`mlx_lm/models/fused_kv_compress.py`):
   Metal-backed normalize + FWHT + SO(4) + quantize + pack in a single
   dispatch. Opt-in via `ISOQUANT_FUSED_ENCODE=1`; **graduated to default
