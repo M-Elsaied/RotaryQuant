@@ -5,6 +5,7 @@ check bookkeeping and which cache paths the scored positions read, not model
 quality.
 """
 
+import importlib
 import os
 import sys
 import unittest
@@ -256,12 +257,21 @@ class KVScoringTest(unittest.TestCase):
     # ----- multi-query attention on a finalized IsoQuant cache
 
     def test_dense_qwen3_reads_compressed_cache(self):
-        from mlx_lm.models import qwen3
+        self.check_family("qwen3")
 
+    def test_llama_reads_compressed_cache(self):
+        self.check_family("llama")
+
+    def test_smollm3_reads_compressed_cache(self):
+        self.check_family("smollm3")
+
+    def check_family(self, name):
+        """The scored tokens read the compressed cache, whole or token by token."""
+        family = importlib.import_module(f"mlx_lm.models.{name}")
         mx.random.seed(0)
-        model = qwen3.Model(
-            qwen3.ModelArgs(
-                model_type="qwen3",
+        model = family.Model(
+            family.ModelArgs(
+                model_type=name,
                 hidden_size=256,
                 num_hidden_layers=4,
                 intermediate_size=512,

@@ -72,9 +72,11 @@ def fit_blocks(x, n, codebook, steps=200, lr=0.5, momentum=0.9):
     return out @ rot.hadamard(d), float(first.mean()), float(best.mean())
 
 
-def fit_codebook(x, codebook, steps=100):
-    """Lloyd iterations for one codebook per layer after the Hadamard transform."""
-    z = np.sort(np.array(x @ mx.array(rot.hadamard(x.shape[-1]))).ravel().astype(np.float64))
+def fit_codebook(x, codebook, steps=100, r=None):
+    """Lloyd iterations for one codebook per layer after rotation ``r`` (heads, d, d),
+    by default the Hadamard transform."""
+    r = mx.array(rot.hadamard(x.shape[-1]) if r is None else r)
+    z = np.sort(np.array(x @ mx.swapaxes(r, -1, -2)).ravel().astype(np.float64))
     total, c = np.concatenate([[0.0], np.cumsum(z)]), np.array(codebook[0], dtype=np.float64)
     for _ in range(steps):
         i = np.concatenate([[0], np.searchsorted(z, (c[1:] + c[:-1]) / 2), [len(z)]])
