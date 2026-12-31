@@ -53,6 +53,7 @@ Needs Apple Silicon with 32 GB or more for the 30B model. From the repository ro
 
 ```bash
 pip install -e mlx-lm -e . huggingface_hub pytest pytest-timeout
+python scripts/get_wikitext.py wikitext103_test.txt
 python -m pytest tests/test_offset_ablation_report.py -q
 (cd mlx-lm && python -m pytest tests/test_offset_ablation.py -q)
 ```
